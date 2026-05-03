@@ -1,0 +1,2185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>燕云十六声百业备战管理</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, "Microsoft YaHei", "SimHei", sans-serif;
+        }
+    </style>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        .draggable { cursor: grab; user-select: none; }
+        .draggable:active { cursor: grabbing; }
+        .drop-zone { min-height: 60px; transition: all 0.2s; }
+        .drop-zone.drag-over { background-color: rgba(59, 130, 246, 0.2); border: 2px dashed #3b82f6; }
+        .person-card { transition: all 0.2s; }
+        .person-card:hover { transform: scale(1.02); }
+        .tab-btn.active { background-color: #3b82f6; color: white; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
+        .modal.show { display: flex; }
+        .checkbox-cell { width: 40px; text-align: center; }
+        
+        .team-slot { border: 2px solid #93c5fd; border-radius: 0.75rem; padding: 0.75rem; background: #eff6ff; min-height: 120px; display: flex; flex-direction: column; }
+        .team-slot.orange { border-color: #fdba74; background: #fff7ed; }
+        .team-slot.drag-over { border-style: dashed; }
+        
+        .autocomplete-container { position: relative; }
+        .autocomplete-dropdown { position: absolute; top: 100%; left: 0; right: 0; max-height: 200px; overflow-y: auto; background: white; border: 1px solid #ddd; border-radius: 0.5rem; z-index: 100; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .autocomplete-item { padding: 8px 12px; cursor: pointer; border-bottom: 1px solid #f0f0f0; }
+        .autocomplete-item:hover { background: #f0f9ff; }
+        .autocomplete-item:last-child { border-bottom: none; }
+        
+        @media print {
+            body * { visibility: hidden; }
+            #summary-content, #summary-content * { visibility: visible; }
+            #summary-content { position: absolute; left: 0; top: 0; width: 100%; padding: 20px; }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto p-4 relative">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">燕云十六声百业备战管理</h1>
+        <div class="absolute right-6 top-6 text-gray-400 text-sm font-medium">by Ai Willks</div>
+        
+        <div class="flex gap-2 mb-6 justify-center flex-wrap">
+            <button class="tab-btn active px-6 py-2 rounded-lg bg-gray-200 font-medium transition" onclick="showPage('home')">主页备战</button>
+            <button class="tab-btn px-6 py-2 rounded-lg bg-gray-200 font-medium transition" onclick="showPage('config')">配置页面</button>
+            <button class="tab-btn px-6 py-2 rounded-lg bg-gray-200 font-medium transition" onclick="showPage('members')">人员管理</button>
+            <button class="tab-btn px-6 py-2 rounded-lg bg-gray-200 font-medium transition" onclick="showPage('summary')">总结页面</button>
+            <button class="tab-btn px-6 py-2 rounded-lg bg-gray-200 font-medium transition" onclick="showPage('data')">数据管理</button>
+        </div>
+
+        <div id="page-home" class="page">
+            <div class="flex gap-4">
+                <div class="flex-1">
+                    <div class="flex gap-4 mb-4">
+                        <button onclick="resetTeam()" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition">重置队伍</button>
+                        <button onclick="confirmTeam()" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition">确定备战</button>
+                    </div>
+                    
+                    <div class="bg-white rounded-xl p-4 shadow mb-4">
+                        <h2 class="text-xl font-bold text-blue-600 mb-4">主队</h2>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4" id="main-team-container"></div>
+                    </div>
+                    
+                    <div class="bg-white rounded-xl p-4 shadow">
+                        <h2 class="text-xl font-bold text-orange-600 mb-4">副队</h2>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4" id="sub-team-container"></div>
+                    </div>
+                </div>
+                
+                <div class="w-80">
+                    <div class="bg-white rounded-xl p-4 shadow sticky top-4">
+                        <div class="flex justify-between items-center mb-3">
+                            <h2 class="text-xl font-bold text-gray-700">小队标记</h2>
+                            <button onclick="clearAllTeamTags()" class="px-2 py-1 bg-red-100 text-red-600 text-xs rounded hover:bg-red-200 transition">清除全部标记</button>
+                        </div>
+                        <div id="team-tag-pool" class="mb-4 flex flex-wrap gap-2"></div>
+                        
+                        <hr class="my-4 border-gray-200">
+                        
+                        <h2 class="text-xl font-bold text-gray-700 mb-4">人物池</h2>
+                        <div class="mb-3">
+                            <input type="text" id="search-member" placeholder="搜索ID或职业..." class="w-full px-3 py-2 border rounded-lg" oninput="filterMembers()">
+                        </div>
+                        <div class="mb-3">
+                            <label class="text-sm font-medium text-gray-600 mb-2 block">优先显示职业</label>
+                            <div id="priority-professions" class="flex flex-wrap gap-1"></div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="text-sm font-medium text-gray-600 mb-2 block">优先显示标记</label>
+                            <div id="priority-tags" class="flex flex-wrap gap-1"></div>
+                        </div>
+                        <div id="member-pool" class="drop-zone border-2 border-dashed border-gray-300 rounded-lg p-3 max-h-[500px] overflow-y-auto"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="page-config" class="page hidden">
+            <div class="grid grid-cols-2 gap-6">
+                <div class="bg-white rounded-xl p-6 shadow">
+                    <h2 class="text-xl font-bold text-gray-700 mb-4">职业配置</h2>
+                    <div class="flex gap-2 mb-4">
+                        <input type="text" id="new-profession" placeholder="职业名称" class="flex-1 px-3 py-2 border rounded-lg">
+                        <input type="color" id="new-profession-color" value="#3b82f6" class="w-12 h-10 border rounded-lg cursor-pointer">
+                        <button onclick="addProfession()" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600">添加</button>
+                    </div>
+                    <div id="profession-list" class="space-y-2"></div>
+                </div>
+                
+                <div class="bg-white rounded-xl p-6 shadow">
+                    <h2 class="text-xl font-bold text-gray-700 mb-4">小队标记配置</h2>
+                    <div class="flex gap-2 mb-4">
+                        <input type="text" id="new-team-tag" placeholder="标记名称" class="flex-1 px-3 py-2 border rounded-lg">
+                        <input type="color" id="new-team-tag-color" value="#ef4444" class="w-12 h-10 border rounded-lg cursor-pointer">
+                        <button onclick="addTeamTag()" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600">添加</button>
+                    </div>
+                    <div id="team-tag-list" class="space-y-2"></div>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-6 mt-6">
+                <div class="bg-white rounded-xl p-6 shadow">
+                    <h2 class="text-xl font-bold text-gray-700 mb-4">战斗结果配置</h2>
+                    <div class="flex gap-2 mb-4">
+                        <input type="text" id="new-battle-result" placeholder="战斗结果" class="flex-1 px-3 py-2 border rounded-lg">
+                        <button onclick="addBattleResult()" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600">添加</button>
+                    </div>
+                    <div id="battle-result-list" class="space-y-2"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="page-members" class="page hidden">
+            <div class="bg-white rounded-xl p-6 shadow">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-bold text-gray-700">人员管理</h2>
+                    <div class="flex gap-2">
+                        <button onclick="showImportModal()" class="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600">批量导入</button>
+                        <button onclick="showAddMemberModal()" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600">添加人员</button>
+                    </div>
+                </div>
+                
+                <div class="flex gap-2 mb-4 flex-wrap">
+                    <button onclick="selectAllMembers()" class="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300 text-sm">全选</button>
+                    <button onclick="deselectAllMembers()" class="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300 text-sm">取消全选</button>
+                    <button onclick="batchDeleteMembers()" class="px-3 py-1 bg-red-500 text-white rounded hover:bg-red-600 text-sm">批量删除</button>
+                    <button onclick="showBatchTagModal()" class="px-3 py-1 bg-orange-500 text-white rounded hover:bg-orange-600 text-sm">批量修改标记</button>
+                </div>
+                
+                <div class="mb-4">
+                    <input type="text" id="search-members-list" placeholder="搜索人员..." class="w-full px-3 py-2 border rounded-lg" oninput="filterMembersList()">
+                </div>
+                <div id="members-table" class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead>
+                            <tr class="bg-gray-100">
+                                <th class="checkbox-cell px-2 py-2"><input type="checkbox" id="select-all-checkbox" onchange="toggleSelectAll()"></th>
+                                <th class="px-4 py-2 text-left">ID</th>
+                                <th class="px-4 py-2 text-left">职业</th>
+                                <th class="px-4 py-2 text-left">标记</th>
+                                <th class="px-4 py-2 text-left">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="members-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div id="page-summary" class="page hidden">
+            <div id="summary-content" class="bg-white rounded-xl p-6 shadow mx-auto" style="width: 900px; min-width: 900px; max-width: 900px;">
+                <h2 id="summary-title" class="text-2xl font-bold text-center text-gray-800 mb-6">百业战总结</h2>
+                
+                <div class="grid grid-cols-4 gap-3 mb-6">
+                    <div class="col-span-2">
+                        <label class="block font-medium mb-2">主队</label>
+                        <div id="summary-main-team" class="bg-blue-50 rounded-lg p-3 text-xs grid grid-cols-2 gap-2"></div>
+                    </div>
+                    <div class="col-span-2">
+                        <label class="block font-medium mb-2">副队</label>
+                        <div id="summary-sub-team" class="bg-orange-50 rounded-lg p-3 text-xs grid grid-cols-2 gap-2"></div>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-3 gap-4 mb-6">
+                    <div>
+                        <label class="block font-medium mb-2">日期</label>
+                        <input type="date" id="summary-date" class="w-full px-3 border rounded-lg" style="height: 44px; line-height: 44px; vertical-align: middle;">
+                    </div>
+                    <div>
+                        <label class="block font-medium mb-2">战斗性质</label>
+                        <select id="battle-type" class="w-full px-3 border rounded-lg" style="height: 44px; line-height: 44px; vertical-align: middle;">
+                            <option value="正式赛">正式赛</option>
+                            <option value="匹配赛">匹配赛</option>
+                            <option value="约战">约战</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-medium mb-2">对方百业</label>
+                        <input type="text" id="opponent-name" placeholder="输入对方百业名称" class="w-full px-3 border rounded-lg" style="height: 44px; line-height: 44px; vertical-align: middle;">
+                    </div>
+                </div>
+                
+                <div id="mvp-section" class="mb-6 p-4 bg-yellow-50 rounded-lg">
+                <h3 class="font-bold text-yellow-800 mb-3">MVP评选</h3>
+                <div id="mvp-list" class="grid grid-cols-2 md:grid-cols-3 gap-3">
+                </div>
+            </div>
+                
+                <div class="grid grid-cols-2 gap-6 mb-6">
+                    <div>
+                        <label class="block font-medium mb-2">战况结果</label>
+                        <select id="summary-battle-result" class="w-full px-3 border rounded-lg" style="height: 44px; line-height: 44px; vertical-align: middle;"></select>
+                    </div>
+                    <div>
+                        <label class="block font-medium mb-2">战斗评分</label>
+                        <input type="range" id="summary-rating" min="0" max="10" value="5" class="w-full" oninput="updateRatingDisplay()">
+                        <div class="text-center font-bold text-lg" id="rating-display" style="line-height: 44px;">5分</div>
+                    </div>
+                </div>
+                
+                <div class="mb-6">
+                    <label class="block font-medium mb-2">对战思路</label>
+                    <textarea id="battle-strategy" oninput="autoResizeTextarea(this)" class="w-full px-3 py-3 border rounded-lg resize-none overflow-hidden" style="min-height: 80px; height: auto; line-height: 1.6;" placeholder="输入本次对战思路..."></textarea>
+                </div>
+                
+                <div class="mb-6">
+                    <label class="block font-medium mb-2">百业战总结</label>
+                    <textarea id="summary-text" oninput="autoResizeTextarea(this)" class="w-full px-3 py-3 border rounded-lg resize-none overflow-hidden" style="min-height: 100px; height: auto; line-height: 1.6;" placeholder="请输入本次百业战总结..."></textarea>
+                </div>
+                
+                <div id="export-buttons" class="flex gap-4 justify-center">
+                    <button onclick="copySummaryToClipboard()" class="px-6 py-3 bg-purple-500 text-white rounded-lg hover:bg-purple-600 font-medium">复制到剪贴板</button>
+                    <button onclick="exportAsPNG()" class="px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 font-medium">导出PNG</button>
+                    <button onclick="exportAsPDF()" class="px-6 py-3 bg-green-500 text-white rounded-lg hover:bg-green-600 font-medium">导出PDF</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="page-data" class="page hidden">
+            <div class="bg-white rounded-xl p-6 shadow max-w-2xl mx-auto">
+                <h2 class="text-xl font-bold text-gray-700 mb-6">数据管理</h2>
+                
+                <div class="space-y-6">
+                    <div class="border-b pb-6">
+                        <h3 class="font-bold text-lg mb-4">导出所有数据</h3>
+                        <p class="text-gray-600 mb-4">将所有配置（职业、战斗结果、人员、队伍配置）导出为文件，可在其他设备导入。</p>
+                        <button onclick="exportAllData()" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600">导出数据文件</button>
+                    </div>
+                    
+                    <div class="border-b pb-6">
+                        <h3 class="font-bold text-lg mb-4">导入数据</h3>
+                        <p class="text-gray-600 mb-4">选择之前导出的数据文件，将覆盖当前所有配置。</p>
+                        <input type="file" id="import-file" accept=".json,.txt" class="mb-4" onchange="importAllData(this)">
+                    </div>
+                    
+                    <div>
+                        <h3 class="font-bold text-lg mb-4">重置所有数据</h3>
+                        <p class="text-gray-600 mb-4">清除所有自定义配置，恢复到默认设置（包括职业、人员、队伍等）。</p>
+                        <button onclick="resetAllData()" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600">重置所有数据</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="member-modal" class="modal">
+        <div class="bg-white rounded-xl p-6 w-96">
+            <h3 id="modal-title" class="text-xl font-bold mb-4">添加人员</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block font-medium mb-1">人员ID</label>
+                    <input type="text" id="modal-member-id" class="w-full px-3 py-2 border rounded-lg">
+                </div>
+                <div>
+                    <label class="block font-medium mb-1">职业</label>
+                    <select id="modal-member-profession" class="w-full px-3 py-2 border rounded-lg"></select>
+                </div>
+                <div>
+                    <label class="block font-medium mb-1">标记</label>
+                    <select id="modal-member-tag" class="w-full px-3 py-2 border rounded-lg">
+                        <option value="">无</option>
+                        <option value="⭐">⭐</option>
+                        <option value="🔥">🔥</option>
+                        <option value="💎">💎</option>
+                        <option value="⚡">⚡</option>
+                        <option value="🛡️">🛡️</option>
+                        <option value="🗡️">🗡️</option>
+                        <option value="❤️">❤️</option>
+                        <option value="💀">💀</option>
+                    </select>
+                </div>
+            </div>
+            <div class="flex gap-2 mt-6 justify-end">
+                <button onclick="closeMemberModal()" class="px-4 py-2 bg-gray-300 rounded-lg hover:bg-gray-400">取消</button>
+                <button onclick="saveMember()" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="import-modal" class="modal">
+        <div class="bg-white rounded-xl p-6 w-[500px]">
+            <h3 class="text-xl font-bold mb-4">批量导入人员</h3>
+            <p class="text-sm text-gray-600 mb-2">格式：每行一个人员，使用~分隔（id~职业~标记）</p>
+            <p class="text-sm text-gray-500 mb-4">示例：<br>张三~肉陌~⭐<br>李四~陌陌~🔥<br>王五~威威</p>
+            <textarea id="import-text" rows="10" class="w-full px-3 py-2 border rounded-lg resize-none" placeholder="请粘贴人员数据..."></textarea>
+            <div class="flex gap-2 mt-4 justify-end">
+                <button onclick="closeImportModal()" class="px-4 py-2 bg-gray-300 rounded-lg hover:bg-gray-400">取消</button>
+                <button onclick="importMembers()" class="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600">导入</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="batch-tag-modal" class="modal">
+        <div class="bg-white rounded-xl p-6 w-96">
+            <h3 class="text-xl font-bold mb-4">批量修改标记</h3>
+            <p class="text-sm text-gray-600 mb-4">已选中 <span id="selected-count">0</span> 人</p>
+            <div>
+                <label class="block font-medium mb-1">选择标记</label>
+                <select id="batch-tag-select" class="w-full px-3 py-2 border rounded-lg">
+                    <option value="">无</option>
+                    <option value="⭐">⭐</option>
+                    <option value="🔥">🔥</option>
+                    <option value="💎">💎</option>
+                    <option value="⚡">⚡</option>
+                    <option value="🛡️">🛡️</option>
+                    <option value="🗡️">🗡️</option>
+                    <option value="❤️">❤️</option>
+                    <option value="💀">💀</option>
+                </select>
+            </div>
+            <div class="flex gap-2 mt-6 justify-end">
+                <button onclick="closeBatchTagModal()" class="px-4 py-2 bg-gray-300 rounded-lg hover:bg-gray-400">取消</button>
+                <button onclick="applyBatchTag()" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600">应用</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="profession-edit-modal" class="modal">
+        <div class="bg-white rounded-xl p-6 w-96">
+            <h3 class="text-xl font-bold mb-4">编辑职业</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block font-medium mb-1">职业名称</label>
+                    <input type="text" id="edit-profession-name" class="w-full px-3 py-2 border rounded-lg">
+                </div>
+                <div>
+                    <label class="block font-medium mb-1">职业颜色</label>
+                    <input type="color" id="edit-profession-color" class="w-full h-12 border rounded-lg cursor-pointer">
+                </div>
+            </div>
+            <div class="flex gap-2 mt-6 justify-end">
+                <button onclick="closeProfessionEditModal()" class="px-4 py-2 bg-gray-300 rounded-lg hover:bg-gray-400">取消</button>
+                <button onclick="saveProfessionEdit()" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const defaultData = {
+            professions: [
+                { name: '肉陌', color: '#ef4444' },
+                { name: '陌陌', color: '#f97316' },
+                { name: '威威', color: '#f59e0b' },
+                { name: '无名', color: '#84cc16' },
+                { name: '尘尘', color: '#10b981' },
+                { name: '霖霖', color: '#06b6d4' },
+                { name: '玉陌', color: '#3b82f6' },
+                { name: '玉玉', color: '#8b5cf6' },
+                { name: '钧钧', color: '#a855f7' },
+                { name: '风风', color: '#ec4899' },
+                { name: '鸢鸢', color: '#f43f5e' },
+                { name: '翊翊', color: '#14b8a6' }
+            ],
+            battleResults: ['完美搬运', '僵持微胜', '险胜一筹', '惜败而归', '全军覆没', '大获全胜'],
+            members: [
+                { id: '一剑霜寒', profession: '肉陌', tag: '⭐' },
+                { id: '风云再起', profession: '陌陌', tag: '🔥' },
+                { id: '明月清风', profession: '威威', tag: '💎' },
+                { id: '星辰大海', profession: '无名', tag: '⚡' },
+                { id: '雪山飞狐', profession: '尘尘', tag: '🛡️' },
+                { id: '铁血丹心', profession: '霖霖', tag: '🗡️' },
+                { id: '笑傲江湖', profession: '玉陌', tag: '❤️' },
+                { id: '天涯明月', profession: '玉玉', tag: '💀' },
+                { id: '刀光剑影', profession: '钧钧', tag: '⭐' },
+                { id: '侠骨柔情', profession: '风风', tag: '🔥' },
+                { id: '江湖夜雨', profession: '鸢鸢', tag: '💎' },
+                { id: '桃李春风', profession: '翊翊', tag: '⚡' },
+                { id: '白衣卿相', profession: '肉陌', tag: '' },
+                { id: '红颜祸水', profession: '陌陌', tag: '' },
+                { id: '英雄本色', profession: '威威', tag: '' },
+                { id: '书剑恩仇', profession: '无名', tag: '' },
+                { id: '碧血丹心', profession: '尘尘', tag: '' },
+                { id: '倚天屠龙', profession: '霖霖', tag: '' },
+                { id: '神雕侠侣', profession: '玉陌', tag: '' },
+                { id: '射鵰英雄', profession: '玉玉', tag: '' },
+                { id: '龙城飞将', profession: '钧钧', tag: '' },
+                { id: '大漠孤烟', profession: '风风', tag: '' },
+                { id: '长河落日', profession: '鸢鸢', tag: '' },
+                { id: '小桥流水', profession: '翊翊', tag: '' }
+            ],
+            mainTeam: [[], [], [], []],
+            subTeam: [[], [], [], []],
+            mainTeamTags: [[], [], [], []],
+            subTeamTags: [[], [], [], []],
+            teamTags: [
+                { name: '上路', color: '#ef4444' },
+                { name: '中路', color: '#f97316' },
+                { name: '下路', color: '#f59e0b' },
+                { name: '上野', color: '#84cc16' },
+                { name: '下野', color: '#10b981' },
+                { name: '进攻', color: '#06b6d4' },
+                { name: '防守', color: '#3b82f6' },
+                { name: '上塔', color: '#8b5cf6' },
+                { name: '中塔', color: '#a855f7' },
+                { name: '下塔', color: '#ec4899' }
+            ],
+            mvps: {
+                damage: '',
+                kill: '',
+                tower: '',
+                jungle: '',
+                heal: '',
+                tank: ''
+            },
+            battleDate: '',
+            battleType: '正式赛',
+            opponentName: '',
+            battleStrategy: '',
+            summaryText: '',
+            priorityProfessions: [],
+            priorityTags: []
+        };
+
+        let data = {
+            professions: [...defaultData.professions],
+            battleResults: [...defaultData.battleResults],
+            members: [...defaultData.members],
+            mainTeam: [[], [], [], []],
+            subTeam: [[], [], [], []],
+            mainTeamTags: [[], [], [], []],
+            subTeamTags: [[], [], [], []],
+            teamTags: [...defaultData.teamTags],
+            editingMemberId: null,
+            selectedMemberIds: new Set(),
+            editingProfessionIndex: null,
+            mvps: { ...defaultData.mvps },
+            battleDate: '',
+            battleType: '正式赛',
+            opponentName: '',
+            battleStrategy: '',
+            summaryText: '',
+            priorityProfessions: new Set(),
+            priorityTags: new Set()
+        };
+
+        function saveData() {
+            localStorage.setItem('battlePrepData', JSON.stringify({
+                professions: data.professions,
+                battleResults: data.battleResults,
+                members: data.members,
+                mainTeam: data.mainTeam,
+                subTeam: data.subTeam,
+                mainTeamTags: data.mainTeamTags,
+                subTeamTags: data.subTeamTags,
+                teamTags: data.teamTags,
+                selectedMemberIds: Array.from(data.selectedMemberIds),
+                mvps: data.mvps,
+                battleDate: data.battleDate,
+                battleType: data.battleType,
+                opponentName: data.opponentName,
+                battleStrategy: data.battleStrategy,
+                summaryText: data.summaryText,
+                priorityProfessions: Array.from(data.priorityProfessions),
+                priorityTags: Array.from(data.priorityTags)
+            }));
+        }
+
+        function loadData() {
+            const saved = localStorage.getItem('battlePrepData');
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    data.professions = parsed.professions || [...defaultData.professions];
+                    data.battleResults = parsed.battleResults || [...defaultData.battleResults];
+                    data.members = parsed.members || [...defaultData.members];
+                    data.mainTeam = parsed.mainTeam || [[], [], [], []];
+                    data.subTeam = parsed.subTeam || [[], [], [], []];
+                    data.mainTeamTags = parsed.mainTeamTags || [[], [], [], []];
+                    data.subTeamTags = parsed.subTeamTags || [[], [], [], []];
+                    data.teamTags = parsed.teamTags || [...defaultData.teamTags];
+                    data.selectedMemberIds = new Set(parsed.selectedMemberIds || []);
+                    data.mvps = parsed.mvps || { ...defaultData.mvps };
+                    data.battleDate = parsed.battleDate || '';
+                    data.battleType = parsed.battleType || '正式赛';
+                    data.opponentName = parsed.opponentName || '';
+                    data.battleStrategy = parsed.battleStrategy || '';
+                    data.summaryText = parsed.summaryText || '';
+                    data.priorityProfessions = new Set(parsed.priorityProfessions || []);
+                    data.priorityTags = new Set(parsed.priorityTags || []);
+                } catch (e) {
+                    resetToDefaultData();
+                }
+            } else {
+                resetToDefaultData();
+            }
+        }
+
+        function resetToDefaultData() {
+            data.professions = [...defaultData.professions];
+            data.battleResults = [...defaultData.battleResults];
+            data.members = [...defaultData.members];
+            data.mainTeam = [[], [], [], []];
+            data.subTeam = [[], [], [], []];
+            data.mainTeamTags = [[], [], [], []];
+            data.subTeamTags = [[], [], [], []];
+            data.teamTags = [...defaultData.teamTags];
+            data.selectedMemberIds = new Set();
+            data.mvps = { ...defaultData.mvps };
+            data.battleDate = '';
+            data.battleType = '正式赛';
+            data.opponentName = '';
+            data.battleStrategy = '';
+            data.summaryText = '';
+            data.priorityProfessions = new Set();
+            data.priorityTags = new Set();
+            saveData();
+        }
+
+        function showPage(pageId) {
+            document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
+            document.getElementById('page-' + pageId).classList.remove('hidden');
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            if (pageId === 'config') renderConfig();
+            if (pageId === 'members') renderMembersTable();
+            if (pageId === 'summary') renderSummary();
+        }
+
+        function init() {
+            loadData();
+            renderTeamStructure();
+            renderMemberPool();
+            renderTeamTagPool();
+            renderPriorityFilters();
+            saveData();
+            
+            document.addEventListener('click', function(e) {
+                if (!e.target.closest('.autocomplete-container')) {
+                    document.querySelectorAll('.autocomplete-dropdown').forEach(d => d.classList.add('hidden'));
+                }
+            });
+            
+            document.getElementById('summary-date').addEventListener('change', function() {
+                saveSummaryData();
+                updateSummaryTitle();
+            });
+            
+            document.getElementById('battle-type').addEventListener('change', function() {
+                saveSummaryData();
+                updateSummaryTitle();
+            });
+            
+            document.getElementById('opponent-name').addEventListener('input', function() {
+                saveSummaryData();
+                updateSummaryTitle();
+            });
+        }
+
+        function createTeamTagCard(tag) {
+            const div = document.createElement('div');
+            div.className = 'team-tag-card draggable px-3 py-1 rounded-full text-white text-xs font-medium cursor-grab flex items-center gap-1';
+            div.style.backgroundColor = tag.color;
+            div.draggable = true;
+            div.dataset.tag = encodeURIComponent(JSON.stringify(tag));
+            div.innerHTML = `
+                <span>${tag.name}</span>
+            `;
+            
+            div.addEventListener('dragstart', handleTagDragStart);
+            div.addEventListener('dragend', handleTagDragEnd);
+            
+            return div;
+        }
+
+        function renderTeamTagPool() {
+            const pool = document.getElementById('team-tag-pool');
+            pool.innerHTML = '';
+            
+            data.teamTags.forEach(tag => {
+                pool.appendChild(createTeamTagCard(tag));
+            });
+        }
+
+        function createTeamTagDisplay(tag, type, teamIndex, tagIndex) {
+            const div = document.createElement('div');
+            div.className = 'team-tag-card px-3 py-1 rounded-full text-white text-xs font-medium flex items-center gap-1 cursor-default';
+            div.style.backgroundColor = tag.color;
+            div.innerHTML = `
+                <span>${tag.name}</span>
+                <button class="hover:opacity-80 ml-1 remove-tag-btn">×</button>
+            `;
+            
+            const btn = div.querySelector('.remove-tag-btn');
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                if (type === 'main') {
+                    data.mainTeamTags[teamIndex].splice(tagIndex, 1);
+                } else {
+                    data.subTeamTags[teamIndex].splice(tagIndex, 1);
+                }
+                saveData();
+                renderTeamTags();
+            });
+            
+            return div;
+        }
+
+        function renderTeamTags() {
+            for (let i = 0; i < 4; i++) {
+                const mainTagZone = document.getElementById(`main-team-tag-${i}`);
+                if (mainTagZone) {
+                    mainTagZone.innerHTML = '';
+                    data.mainTeamTags[i].forEach((tag, tagIdx) => {
+                        mainTagZone.appendChild(createTeamTagDisplay(tag, 'main', i, tagIdx));
+                    });
+                }
+                
+                const subTagZone = document.getElementById(`sub-team-tag-${i}`);
+                if (subTagZone) {
+                    subTagZone.innerHTML = '';
+                    data.subTeamTags[i].forEach((tag, tagIdx) => {
+                        subTagZone.appendChild(createTeamTagDisplay(tag, 'sub', i, tagIdx));
+                    });
+                }
+            }
+        }
+
+
+
+        function clearAllTeamTags() {
+            if (!confirm('确定要清除所有小队标记吗？')) return;
+            data.mainTeamTags = [[], [], [], []];
+            data.subTeamTags = [[], [], [], []];
+            saveData();
+            renderTeamTags();
+        }
+
+        let draggedTag = null;
+
+        function handleTagDragStart(e) {
+            draggedTag = JSON.parse(decodeURIComponent(e.target.dataset.tag));
+            e.target.style.opacity = '0.5';
+            e.dataTransfer.effectAllowed = 'copy';
+        }
+
+        function handleTagDragEnd(e) {
+            e.target.style.opacity = '1';
+            document.querySelectorAll('.team-tag-zone').forEach(zone => zone.classList.remove('drag-over'));
+            draggedTag = null;
+        }
+
+        function renderTeamStructure() {
+            const mainContainer = document.getElementById('main-team-container');
+            const subContainer = document.getElementById('sub-team-container');
+            
+            mainContainer.innerHTML = '';
+            subContainer.innerHTML = '';
+            
+            for (let i = 0; i < 4; i++) {
+                mainContainer.innerHTML += createTeamSlot('main', i, `小队${i + 1}`, 'blue');
+            }
+            
+            for (let i = 0; i < 4; i++) {
+                subContainer.innerHTML += createTeamSlot('sub', i, `小队${i + 1}`, 'orange');
+            }
+            
+            data.mainTeam.forEach((team, idx) => {
+                const container = document.getElementById(`main-team-${idx}`);
+                team.forEach(member => container.appendChild(createPersonCard(member)));
+            });
+            
+            data.subTeam.forEach((team, idx) => {
+                const container = document.getElementById(`sub-team-${idx}`);
+                team.forEach(member => container.appendChild(createPersonCard(member)));
+            });
+            
+            renderTeamTags();
+            setupDropZones();
+        }
+
+        function createTeamSlot(type, index, title, color) {
+            const colorClasses = {
+                blue: 'team-slot',
+                orange: 'team-slot orange'
+            };
+            return `
+                <div class="${colorClasses[color]}" id="${type}-team-${index}-wrapper">
+                    <div class="flex items-center gap-2 mb-2">
+                        <h3 class="font-bold text-gray-700">${title} <span class="text-sm font-normal" id="${type}-team-${index}-count">(0/5)</span></h3>
+                        <div id="${type}-team-tag-${index}" class="team-tag-zone flex flex-wrap gap-1 min-h-[28px] flex-1 border-2 border-dashed border-red-300 rounded px-2 py-1"></div>
+                    </div>
+                    <div id="${type}-team-${index}" class="drop-zone space-y-2 flex-1"></div>
+                </div>
+            `;
+        }
+
+        function createPersonCard(member) {
+            const profession = data.professions.find(p => p.name === member.profession);
+            const color = profession ? profession.color : '#666';
+            
+            const div = document.createElement('div');
+            div.className = 'person-card draggable p-2 rounded-lg bg-white shadow border flex items-center gap-2';
+            div.draggable = true;
+            div.dataset.member = encodeURIComponent(JSON.stringify(member));
+            div.innerHTML = `
+                <span class="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold" style="background: ${color}">${member.profession.charAt(0)}</span>
+                <div class="flex-1 min-w-0">
+                    <div class="font-medium text-sm truncate" style="color: ${color}">${member.id}</div>
+                    <div class="text-xs text-gray-500">${member.profession} ${member.tag || ''}</div>
+                </div>
+                <button onclick="removeFromTeam(event, '${member.id}')" class="text-red-500 hover:text-red-700 text-lg">&times;</button>
+            `;
+            
+            div.addEventListener('dragstart', handleDragStart);
+            div.addEventListener('dragend', handleDragEnd);
+            
+            return div;
+        }
+
+        function renderMemberPool() {
+            const pool = document.getElementById('member-pool');
+            pool.innerHTML = '';
+            
+            const usedIds = new Set();
+            [...data.mainTeam, ...data.subTeam].forEach(team => {
+                team.forEach(m => usedIds.add(m.id));
+            });
+            
+            const searchTerm = document.getElementById('search-member')?.value?.toLowerCase() || '';
+            
+            const sortedMembers = data.members
+                .filter(m => !usedIds.has(m.id))
+                .filter(m => !searchTerm || m.id.toLowerCase().includes(searchTerm) || m.profession.toLowerCase().includes(searchTerm))
+                .sort((a, b) => {
+                    const aHasPriority = data.priorityProfessions.has(a.profession) || data.priorityTags.has(a.tag);
+                    const bHasPriority = data.priorityProfessions.has(b.profession) || data.priorityTags.has(b.tag);
+                    
+                    if (aHasPriority && !bHasPriority) return -1;
+                    if (!aHasPriority && bHasPriority) return 1;
+                    return 0;
+                });
+            
+            sortedMembers.forEach(member => {
+                pool.appendChild(createPersonCard(member));
+            });
+        }
+
+        function filterMembers() {
+            renderMemberPool();
+        }
+
+        function renderPriorityFilters() {
+            const profContainer = document.getElementById('priority-professions');
+            const tagsContainer = document.getElementById('priority-tags');
+            
+            profContainer.innerHTML = data.professions.map(p => `
+                <button 
+                    onclick="togglePriorityProfession('${p.name}')"
+                    class="px-2 py-1 text-xs rounded transition-colors ${data.priorityProfessions.has(p.name) ? 'text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}"
+                    style="${data.priorityProfessions.has(p.name) ? `background: ${p.color}` : ''}"
+                >${p.name}</button>
+            `).join('');
+            
+            const allTags = [...new Set(data.members.filter(m => m.tag).map(m => m.tag))];
+            tagsContainer.innerHTML = allTags.map(tag => `
+                <button 
+                    onclick="togglePriorityTag('${tag}')"
+                    class="px-2 py-1 text-xs rounded transition-colors ${data.priorityTags.has(tag) ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}"
+                >${tag}</button>
+            `).join('');
+        }
+
+        function togglePriorityProfession(name) {
+            if (data.priorityProfessions.has(name)) {
+                data.priorityProfessions.delete(name);
+            } else {
+                data.priorityProfessions.add(name);
+            }
+            saveData();
+            renderPriorityFilters();
+            renderMemberPool();
+        }
+
+        function togglePriorityTag(tag) {
+            if (data.priorityTags.has(tag)) {
+                data.priorityTags.delete(tag);
+            } else {
+                data.priorityTags.add(tag);
+            }
+            saveData();
+            renderPriorityFilters();
+            renderMemberPool();
+        }
+
+        let draggedMember = null;
+
+        function handleDragStart(e) {
+            draggedMember = JSON.parse(decodeURIComponent(e.target.dataset.member));
+            e.target.style.opacity = '0.5';
+            e.dataTransfer.effectAllowed = 'move';
+        }
+
+        function handleDragEnd(e) {
+            e.target.style.opacity = '1';
+            document.querySelectorAll('.drop-zone').forEach(zone => zone.classList.remove('drag-over'));
+            document.querySelectorAll('.team-slot').forEach(zone => zone.classList.remove('drag-over'));
+        }
+
+        function setupDropZones() {
+            document.querySelectorAll('.drop-zone').forEach(zone => {
+                zone.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    zone.classList.add('drag-over');
+                    const wrapper = zone.closest('.team-slot');
+                    if (wrapper) wrapper.classList.add('drag-over');
+                });
+                
+                zone.addEventListener('dragleave', () => {
+                    zone.classList.remove('drag-over');
+                    const wrapper = zone.closest('.team-slot');
+                    if (wrapper) wrapper.classList.remove('drag-over');
+                });
+                
+                zone.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    zone.classList.remove('drag-over');
+                    const wrapper = zone.closest('.team-slot');
+                    if (wrapper) wrapper.classList.remove('drag-over');
+                    handleDrop(zone);
+                });
+            });
+            
+            document.querySelectorAll('.team-tag-zone').forEach(zone => {
+                zone.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    zone.classList.add('drag-over');
+                    zone.style.borderStyle = 'solid';
+                });
+                
+                zone.addEventListener('dragleave', () => {
+                    zone.classList.remove('drag-over');
+                    zone.style.borderStyle = 'dashed';
+                });
+                
+                zone.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    zone.classList.remove('drag-over');
+                    zone.style.borderStyle = 'dashed';
+                    handleTagDrop(zone);
+                });
+            });
+        }
+
+        function handleDrop(zone) {
+            if (!draggedMember) return;
+            
+            const zoneId = zone.id;
+            
+            removeMemberFromAllLocations(draggedMember.id);
+            
+            if (zoneId === 'member-pool') {
+                renderTeamStructure();
+                renderMemberPool();
+                saveData();
+                return;
+            }
+            
+            const [teamType, , teamIdx] = zoneId.split('-');
+            const teamIndex = parseInt(teamIdx);
+            
+            if (teamType === 'main') {
+                if (data.mainTeam[teamIndex].length < 5) {
+                    data.mainTeam[teamIndex].push(draggedMember);
+                }
+            } else if (teamType === 'sub') {
+                if (data.subTeam[teamIndex].length < 5) {
+                    data.subTeam[teamIndex].push(draggedMember);
+                }
+            }
+            
+            renderTeamStructure();
+            renderMemberPool();
+            updateTeamCounts();
+            saveData();
+        }
+
+        function handleTagDrop(zone) {
+            if (!draggedTag) return;
+            
+            const zoneId = zone.id;
+            const parts = zoneId.split('-');
+            const teamType = parts[0];
+            const teamIndex = parseInt(parts[3]);
+            
+            if (teamType === 'main') {
+                const tagExists = data.mainTeamTags[teamIndex].some(t => t.name === draggedTag.name);
+                if (!tagExists) {
+                    data.mainTeamTags[teamIndex].push({...draggedTag});
+                }
+            } else if (teamType === 'sub') {
+                const tagExists = data.subTeamTags[teamIndex].some(t => t.name === draggedTag.name);
+                if (!tagExists) {
+                    data.subTeamTags[teamIndex].push({...draggedTag});
+                }
+            }
+            
+            saveData();
+            renderTeamTags();
+        }
+
+        function removeMemberFromAllLocations(memberId) {
+            data.mainTeam.forEach(team => {
+                const idx = team.findIndex(m => m.id === memberId);
+                if (idx !== -1) team.splice(idx, 1);
+            });
+            
+            data.subTeam.forEach(team => {
+                const idx = team.findIndex(m => m.id === memberId);
+                if (idx !== -1) team.splice(idx, 1);
+            });
+        }
+
+        function removeFromTeam(e, memberId) {
+            e.stopPropagation();
+            removeMemberFromAllLocations(memberId);
+            renderTeamStructure();
+            renderMemberPool();
+            updateTeamCounts();
+            saveData();
+        }
+
+        function updateTeamCounts() {
+            data.mainTeam.forEach((team, idx) => {
+                const countEl = document.getElementById(`main-team-${idx}-count`);
+                if (countEl) countEl.textContent = `(${team.length}/5)`;
+            });
+            
+            data.subTeam.forEach((team, idx) => {
+                const countEl = document.getElementById(`sub-team-${idx}-count`);
+                if (countEl) countEl.textContent = `(${team.length}/5)`;
+            });
+        }
+
+        function resetTeam() {
+            data.mainTeam = [[], [], [], []];
+            data.subTeam = [[], [], [], []];
+            data.mainTeamTags = [[], [], [], []];
+            data.subTeamTags = [[], [], [], []];
+            renderTeamStructure();
+            renderMemberPool();
+            saveData();
+        }
+
+        async function confirmTeam() {
+            saveData();
+            
+            try {
+                const tempContainer = document.createElement('div');
+                tempContainer.style.position = 'absolute';
+                tempContainer.style.top = '-9999px';
+                tempContainer.style.left = '-9999px';
+                tempContainer.style.width = '1600px';
+                tempContainer.style.padding = '30px';
+                tempContainer.style.backgroundColor = '#f3f4f6';
+                
+                let html = '';
+                
+                html += `
+                    <div style="background: white; border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 20px;">
+                        <h2 style="font-size: 20px; font-weight: bold; color: #2563eb; margin-bottom: 16px;">主队</h2>
+                        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;">
+                `;
+                
+                data.mainTeam.forEach((team, idx) => {
+                    const tags = data.mainTeamTags[idx] || [];
+                    html += `
+                        <div style="border: 2px solid #93c5fd; border-radius: 12px; padding: 16px; background: #eff6ff; min-height: 180px;">
+                            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px; height: 24px; line-height: 24px;">
+                                <div style="font-weight: bold; color: #374151; white-space: nowrap; flex-shrink: 0; font-size: 16px;">小队${idx + 1} <span style="font-weight: normal; font-size: 14px;">(${team.length}/5)</span></div>
+                                <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                    `;
+                    
+                    tags.forEach(tag => {
+                        html += `<span style="background: ${tag.color}; color: white; padding: 0 10px; height: 22px; line-height: 22px; border-radius: 11px; font-size: 12px; font-weight: 500; white-space: nowrap; display: inline-block; vertical-align: middle;">${tag.name}</span>`;
+                    });
+                    
+                    html += `
+                                </div>
+                            </div>
+                    `;
+                    
+                    team.forEach(member => {
+                        const profession = data.professions.find(p => p.name === member.profession);
+                        const color = profession ? profession.color : '#666';
+                        html += `
+                            <div style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: white; border-radius: 8px; margin-bottom: 8px; border: 1px solid #e5e7eb; min-height: 48px;">
+                                <div style="width: 32px; height: 32px; border-radius: 50%; background: ${color}; display: flex; align-items: center; justify-content: center; color: white; font-size: 12px; font-weight: bold; flex-shrink: 0; line-height: 32px;">${member.profession.charAt(0)}</div>
+                                <div style="flex: 1; min-width: 0;">
+                                    <div style="font-weight: 500; color: ${color}; font-size: 14px; line-height: 18px;">${member.id}</div>
+                                    <div style="font-size: 12px; color: #6b7280; line-height: 16px;">${member.profession} ${member.tag || ''}</div>
+                                </div>
+                            </div>
+                        `;
+                    });
+                    
+                    html += `</div>`;
+                });
+                
+                html += `
+                        </div>
+                    </div>
+                `;
+                
+                html += `
+                    <div style="background: white; border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+                        <h2 style="font-size: 20px; font-weight: bold; color: #ea580c; margin-bottom: 16px;">副队</h2>
+                        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;">
+                `;
+                
+                data.subTeam.forEach((team, idx) => {
+                    const tags = data.subTeamTags[idx] || [];
+                    html += `
+                        <div style="border: 2px solid #fdba74; border-radius: 12px; padding: 16px; background: #fff7ed; min-height: 180px;">
+                            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px; height: 24px; line-height: 24px;">
+                                <div style="font-weight: bold; color: #374151; white-space: nowrap; flex-shrink: 0; font-size: 16px;">小队${idx + 1} <span style="font-weight: normal; font-size: 14px;">(${team.length}/5)</span></div>
+                                <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                    `;
+                    
+                    tags.forEach(tag => {
+                        html += `<span style="background: ${tag.color}; color: white; padding: 0 10px; height: 22px; line-height: 22px; border-radius: 11px; font-size: 12px; font-weight: 500; white-space: nowrap; display: inline-block; vertical-align: middle;">${tag.name}</span>`;
+                    });
+                    
+                    html += `
+                                </div>
+                            </div>
+                    `;
+                    
+                    team.forEach(member => {
+                        const profession = data.professions.find(p => p.name === member.profession);
+                        const color = profession ? profession.color : '#666';
+                        html += `
+                            <div style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: white; border-radius: 8px; margin-bottom: 8px; border: 1px solid #e5e7eb; min-height: 48px;">
+                                <div style="width: 32px; height: 32px; border-radius: 50%; background: ${color}; display: flex; align-items: center; justify-content: center; color: white; font-size: 12px; font-weight: bold; flex-shrink: 0; line-height: 32px;">${member.profession.charAt(0)}</div>
+                                <div style="flex: 1; min-width: 0;">
+                                    <div style="font-weight: 500; color: ${color}; font-size: 14px; line-height: 18px;">${member.id}</div>
+                                    <div style="font-size: 12px; color: #6b7280; line-height: 16px;">${member.profession} ${member.tag || ''}</div>
+                                </div>
+                            </div>
+                        `;
+                    });
+                    
+                    html += `</div>`;
+                });
+                
+                html += `
+                        </div>
+                    </div>
+                `;
+                
+                tempContainer.innerHTML = html;
+                document.body.appendChild(tempContainer);
+                
+                await new Promise(r => setTimeout(r, 200));
+                
+                const canvas = await html2canvas(tempContainer, {
+                    scale: 1.5,
+                    useCORS: false,
+                    backgroundColor: '#f3f4f6',
+                    logging: false,
+                    allowTaint: true,
+                    imageTimeout: 10000,
+                    removeContainer: true
+                });
+                
+                document.body.removeChild(tempContainer);
+                
+                canvas.toBlob(async function(blob) {
+                    if (!blob) {
+                        alert('备战已确认！请前往总结页面查看。');
+                        return;
+                    }
+                    
+                    try {
+                        await navigator.clipboard.write([
+                            new ClipboardItem({ 'image/png': blob })
+                        ]);
+                        alert('备战已确认！截图已复制到剪贴板。');
+                    } catch (clipboardErr) {
+                        console.error('剪贴板写入失败:', clipboardErr);
+                        showScreenshotModal(canvas.toDataURL('image/png'), '备战已确认！请右键图片 → 复制图片');
+                    }
+                }, 'image/png', 0.9);
+                
+            } catch (err) {
+                console.error('截图失败:', err);
+                alert('备战已确认！请前往总结页面查看。');
+            }
+        }
+
+        function showScreenshotModal(imageData, message) {
+            let modal = document.getElementById('screenshot-modal');
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'screenshot-modal';
+                modal.className = 'modal';
+                modal.innerHTML = `
+                    <div class="bg-white rounded-xl p-6" style="max-width: 90vw; max-height: 90vh; overflow: auto;">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-xl font-bold" id="screenshot-message"></h3>
+                            <button onclick="closeScreenshotModal()" class="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+                        </div>
+                        <img id="screenshot-image" class="w-full border rounded-lg" style="cursor: pointer;">
+                        <div class="mt-4 flex gap-3 justify-center">
+                            <button onclick="downloadScreenshot()" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600">下载图片</button>
+                            <button onclick="closeScreenshotModal()" class="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400">关闭</button>
+                        </div>
+                        <p class="mt-3 text-center text-sm text-gray-500">提示：右键图片选择"复制图片"可粘贴到聊天软件</p>
+                    </div>
+                `;
+                document.body.appendChild(modal);
+            }
+            
+            document.getElementById('screenshot-message').textContent = message;
+            document.getElementById('screenshot-image').src = imageData;
+            modal.classList.add('show');
+        }
+
+        function closeScreenshotModal() {
+            const modal = document.getElementById('screenshot-modal');
+            if (modal) modal.classList.remove('show');
+        }
+
+        function downloadScreenshot() {
+            const img = document.getElementById('screenshot-image');
+            if (!img) return;
+            
+            const link = document.createElement('a');
+            link.download = '备战截图_' + new Date().getTime() + '.png';
+            link.href = img.src;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function renderConfig() {
+            const profList = document.getElementById('profession-list');
+            profList.innerHTML = data.professions.map((p, idx) => `
+                <div class="flex items-center gap-3 p-2 bg-gray-50 rounded-lg">
+                    <div class="w-6 h-6 rounded border" style="background: ${p.color}"></div>
+                    <span class="flex-1 font-medium">${p.name}</span>
+                    <button onclick="editProfession(${idx})" class="text-blue-500 hover:text-blue-700 text-sm">编辑</button>
+                    <button onclick="removeProfession(${idx})" class="text-red-500 hover:text-red-700">×</button>
+                </div>
+            `).join('');
+            
+            const teamTagList = document.getElementById('team-tag-list');
+            teamTagList.innerHTML = data.teamTags.map((tag, idx) => `
+                <div class="flex items-center gap-3 p-2 bg-gray-50 rounded-lg">
+                    <div class="w-6 h-6 rounded-full" style="background: ${tag.color}"></div>
+                    <span class="flex-1 font-medium">${tag.name}</span>
+                    <button onclick="removeTeamTag(${idx})" class="text-red-500 hover:text-red-700">×</button>
+                </div>
+            `).join('');
+            
+            const battleList = document.getElementById('battle-result-list');
+            battleList.innerHTML = data.battleResults.map((r, idx) => `
+                <div class="flex items-center gap-3 p-2 bg-gray-50 rounded-lg">
+                    <span class="flex-1">${r}</span>
+                    <button onclick="removeBattleResult(${idx})" class="text-red-500 hover:text-red-700">×</button>
+                </div>
+            `).join('');
+        }
+
+        function addTeamTag() {
+            const name = document.getElementById('new-team-tag').value.trim();
+            const color = document.getElementById('new-team-tag-color').value;
+            
+            if (!name) {
+                alert('请输入标记名称');
+                return;
+            }
+            
+            data.teamTags.push({ name, color });
+            document.getElementById('new-team-tag').value = '';
+            renderConfig();
+            renderTeamTagPool();
+            saveData();
+        }
+
+        function removeTeamTag(idx) {
+            const removedTag = data.teamTags[idx];
+            data.teamTags.splice(idx, 1);
+            
+            data.mainTeamTags.forEach(teamTags => {
+                const pos = teamTags.findIndex(t => t.name === removedTag.name);
+                if (pos !== -1) teamTags.splice(pos, 1);
+            });
+            
+            data.subTeamTags.forEach(teamTags => {
+                const pos = teamTags.findIndex(t => t.name === removedTag.name);
+                if (pos !== -1) teamTags.splice(pos, 1);
+            });
+            
+            renderConfig();
+            renderTeamTagPool();
+            renderTeamTags();
+            saveData();
+        }
+
+        function addProfession() {
+            const name = document.getElementById('new-profession').value.trim();
+            const color = document.getElementById('new-profession-color').value;
+            
+            if (!name) {
+                alert('请输入职业名称');
+                return;
+            }
+            
+            data.professions.push({ name, color });
+            document.getElementById('new-profession').value = '';
+            renderConfig();
+            saveData();
+        }
+
+        function editProfession(idx) {
+            data.editingProfessionIndex = idx;
+            const profession = data.professions[idx];
+            document.getElementById('edit-profession-name').value = profession.name;
+            document.getElementById('edit-profession-color').value = profession.color;
+            document.getElementById('profession-edit-modal').classList.add('show');
+        }
+
+        function closeProfessionEditModal() {
+            document.getElementById('profession-edit-modal').classList.remove('show');
+            data.editingProfessionIndex = null;
+        }
+
+        function saveProfessionEdit() {
+            const name = document.getElementById('edit-profession-name').value.trim();
+            const color = document.getElementById('edit-profession-color').value;
+            
+            if (!name) {
+                alert('请输入职业名称');
+                return;
+            }
+            
+            const oldName = data.professions[data.editingProfessionIndex].name;
+            data.professions[data.editingProfessionIndex] = { name, color };
+            
+            data.members.forEach(m => {
+                if (m.profession === oldName) m.profession = name;
+            });
+            data.mainTeam.forEach(team => {
+                team.forEach(m => {
+                    if (m.profession === oldName) m.profession = name;
+                });
+            });
+            data.subTeam.forEach(team => {
+                team.forEach(m => {
+                    if (m.profession === oldName) m.profession = name;
+                });
+            });
+            
+            closeProfessionEditModal();
+            renderConfig();
+            renderMembersTable();
+            renderTeamStructure();
+            renderMemberPool();
+            saveData();
+        }
+
+        function removeProfession(idx) {
+            data.professions.splice(idx, 1);
+            renderConfig();
+            saveData();
+        }
+
+        function addBattleResult() {
+            const result = document.getElementById('new-battle-result').value.trim();
+            
+            if (!result) {
+                alert('请输入战斗结果');
+                return;
+            }
+            
+            data.battleResults.push(result);
+            document.getElementById('new-battle-result').value = '';
+            renderConfig();
+            saveData();
+        }
+
+        function removeBattleResult(idx) {
+            data.battleResults.splice(idx, 1);
+            renderConfig();
+            saveData();
+        }
+
+        function renderMembersTable() {
+            const tbody = document.getElementById('members-tbody');
+            const searchTerm = document.getElementById('search-members-list')?.value?.toLowerCase() || '';
+            
+            const filteredMembers = data.members
+                .filter(m => !searchTerm || m.id.toLowerCase().includes(searchTerm) || m.profession.toLowerCase().includes(searchTerm));
+            
+            tbody.innerHTML = filteredMembers.map((m, idx) => {
+                const profession = data.professions.find(p => p.name === m.profession);
+                const color = profession ? profession.color : '#666';
+                const isChecked = data.selectedMemberIds.has(m.id);
+                return `
+                    <tr class="border-b">
+                        <td class="checkbox-cell px-2 py-2">
+                            <input type="checkbox" class="member-checkbox" data-id="${m.id}" ${isChecked ? 'checked' : ''} onchange="toggleMemberSelection('${m.id}')">
+                        </td>
+                        <td class="px-4 py-2" style="color: ${color}">${m.id}</td>
+                        <td class="px-4 py-2">${m.profession}</td>
+                        <td class="px-4 py-2">${m.tag || '-'}</td>
+                        <td class="px-4 py-2">
+                            <button onclick="editMember('${m.id}')" class="text-blue-500 hover:text-blue-700 mr-2">编辑</button>
+                            <button onclick="deleteMember('${m.id}')" class="text-red-500 hover:text-red-700">删除</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            
+            updateSelectAllCheckbox();
+        }
+
+        function filterMembersList() {
+            renderMembersTable();
+        }
+
+        function toggleMemberSelection(memberId) {
+            if (data.selectedMemberIds.has(memberId)) {
+                data.selectedMemberIds.delete(memberId);
+            } else {
+                data.selectedMemberIds.add(memberId);
+            }
+            updateSelectAllCheckbox();
+            saveData();
+        }
+
+        function toggleSelectAll() {
+            const selectAllCheckbox = document.getElementById('select-all-checkbox');
+            const checkboxes = document.querySelectorAll('.member-checkbox');
+            
+            if (selectAllCheckbox.checked) {
+                checkboxes.forEach(cb => {
+                    data.selectedMemberIds.add(cb.dataset.id);
+                    cb.checked = true;
+                });
+            } else {
+                checkboxes.forEach(cb => {
+                    data.selectedMemberIds.delete(cb.dataset.id);
+                    cb.checked = false;
+                });
+            }
+            saveData();
+        }
+
+        function selectAllMembers() {
+            const checkboxes = document.querySelectorAll('.member-checkbox');
+            checkboxes.forEach(cb => {
+                data.selectedMemberIds.add(cb.dataset.id);
+                cb.checked = true;
+            });
+            document.getElementById('select-all-checkbox').checked = true;
+            saveData();
+        }
+
+        function deselectAllMembers() {
+            const checkboxes = document.querySelectorAll('.member-checkbox');
+            checkboxes.forEach(cb => {
+                data.selectedMemberIds.delete(cb.dataset.id);
+                cb.checked = false;
+            });
+            document.getElementById('select-all-checkbox').checked = false;
+            saveData();
+        }
+
+        function updateSelectAllCheckbox() {
+            const checkboxes = document.querySelectorAll('.member-checkbox');
+            const checkedCount = document.querySelectorAll('.member-checkbox:checked').length;
+            document.getElementById('select-all-checkbox').checked = checkboxes.length > 0 && checkedCount === checkboxes.length;
+            document.getElementById('select-all-checkbox').indeterminate = checkedCount > 0 && checkedCount < checkboxes.length;
+        }
+
+        function batchDeleteMembers() {
+            if (data.selectedMemberIds.size === 0) {
+                alert('请先选择要删除的人员');
+                return;
+            }
+            
+            if (!confirm(`确定要删除选中的 ${data.selectedMemberIds.size} 人吗？`)) return;
+            
+            data.selectedMemberIds.forEach(memberId => {
+                removeMemberFromAllLocations(memberId);
+                const idx = data.members.findIndex(m => m.id === memberId);
+                if (idx !== -1) data.members.splice(idx, 1);
+            });
+            
+            data.selectedMemberIds.clear();
+            renderMembersTable();
+            renderTeamStructure();
+            renderMemberPool();
+            saveData();
+        }
+
+        function showBatchTagModal() {
+            if (data.selectedMemberIds.size === 0) {
+                alert('请先选择要修改标记的人员');
+                return;
+            }
+            document.getElementById('selected-count').textContent = data.selectedMemberIds.size;
+            document.getElementById('batch-tag-modal').classList.add('show');
+        }
+
+        function closeBatchTagModal() {
+            document.getElementById('batch-tag-modal').classList.remove('show');
+        }
+
+        function applyBatchTag() {
+            const newTag = document.getElementById('batch-tag-select').value;
+            
+            data.selectedMemberIds.forEach(memberId => {
+                const member = data.members.find(m => m.id === memberId);
+                if (member) {
+                    member.tag = newTag;
+                }
+                
+                data.mainTeam.forEach(team => {
+                    const teamMember = team.find(m => m.id === memberId);
+                    if (teamMember) teamMember.tag = newTag;
+                });
+                
+                data.subTeam.forEach(team => {
+                    const teamMember = team.find(m => m.id === memberId);
+                    if (teamMember) teamMember.tag = newTag;
+                });
+            });
+            
+            closeBatchTagModal();
+            renderMembersTable();
+            renderTeamStructure();
+            renderMemberPool();
+            saveData();
+        }
+
+        function showImportModal() {
+            document.getElementById('import-modal').classList.add('show');
+            document.getElementById('import-text').value = '';
+        }
+
+        function closeImportModal() {
+            document.getElementById('import-modal').classList.remove('show');
+        }
+
+        function importMembers() {
+            const text = document.getElementById('import-text').value.trim();
+            if (!text) {
+                alert('请输入要导入的数据');
+                return;
+            }
+            
+            const lines = text.split('\n');
+            let successCount = 0;
+            let errorCount = 0;
+            let duplicateCount = 0;
+            
+            lines.forEach(line => {
+                line = line.trim();
+                if (!line) return;
+                
+                const parts = line.split('~');
+                if (parts.length < 1) {
+                    errorCount++;
+                    return;
+                }
+                
+                const id = parts[0].trim();
+                const profession = parts[1]?.trim() || data.professions[0].name;
+                const tag = parts[2]?.trim() || '';
+                
+                if (!id) {
+                    errorCount++;
+                    return;
+                }
+                
+                if (data.members.some(m => m.id === id)) {
+                    duplicateCount++;
+                    return;
+                }
+                
+                data.members.push({ id, profession, tag });
+                successCount++;
+            });
+            
+            closeImportModal();
+            renderMembersTable();
+            renderMemberPool();
+            saveData();
+            
+            alert(`导入完成！成功：${successCount}人，重复：${duplicateCount}人，失败：${errorCount}人`);
+        }
+
+        function showAddMemberModal() {
+            data.editingMemberId = null;
+            document.getElementById('modal-title').textContent = '添加人员';
+            document.getElementById('modal-member-id').value = '';
+            populateProfessionSelect();
+            document.getElementById('modal-member-tag').value = '';
+            document.getElementById('member-modal').classList.add('show');
+        }
+
+        function editMember(memberId) {
+            const member = data.members.find(m => m.id === memberId);
+            if (!member) return;
+            
+            data.editingMemberId = memberId;
+            document.getElementById('modal-title').textContent = '编辑人员';
+            document.getElementById('modal-member-id').value = member.id;
+            populateProfessionSelect();
+            document.getElementById('modal-member-profession').value = member.profession;
+            document.getElementById('modal-member-tag').value = member.tag || '';
+            document.getElementById('member-modal').classList.add('show');
+        }
+
+        function populateProfessionSelect() {
+            const select = document.getElementById('modal-member-profession');
+            select.innerHTML = data.professions.map(p => `<option value="${p.name}">${p.name}</option>`).join('');
+        }
+
+        function closeMemberModal() {
+            document.getElementById('member-modal').classList.remove('show');
+            data.editingMemberId = null;
+        }
+
+        function saveMember() {
+            const id = document.getElementById('modal-member-id').value.trim();
+            const profession = document.getElementById('modal-member-profession').value;
+            const tag = document.getElementById('modal-member-tag').value;
+            
+            if (!id) {
+                alert('请输入人员ID');
+                return;
+            }
+            
+            if (data.editingMemberId) {
+                const member = data.members.find(m => m.id === data.editingMemberId);
+                if (member) {
+                    member.id = id;
+                    member.profession = profession;
+                    member.tag = tag;
+                }
+            } else {
+                if (data.members.some(m => m.id === id)) {
+                    alert('该ID已存在');
+                    return;
+                }
+                data.members.push({ id, profession, tag });
+            }
+            
+            closeMemberModal();
+            renderMembersTable();
+            renderMemberPool();
+            saveData();
+        }
+
+        function deleteMember(memberId) {
+            if (!confirm('确定要删除该人员吗？')) return;
+            
+            removeMemberFromAllLocations(memberId);
+            const idx = data.members.findIndex(m => m.id === memberId);
+            if (idx !== -1) data.members.splice(idx, 1);
+            
+            data.selectedMemberIds.delete(memberId);
+            renderMembersTable();
+            renderTeamStructure();
+            renderMemberPool();
+            saveData();
+        }
+
+        function renderSummary() {
+            const mainTeamDiv = document.getElementById('summary-main-team');
+            const subTeamDiv = document.getElementById('summary-sub-team');
+            const battleResultSelect = document.getElementById('summary-battle-result');
+            
+            mainTeamDiv.innerHTML = data.mainTeam.map((team, idx) => `
+                <div class="bg-white rounded p-2">
+                    <div class="font-bold mb-1">小队${idx + 1}</div>
+                    <div class="mb-1 flex flex-wrap gap-1">
+                        ${data.mainTeamTags[idx].map(tag => `<span class="inline-block px-2 py-0.5 rounded-full text-white text-xs" style="background: ${tag.color}">${tag.name}</span>`).join('') || ''}
+                    </div>
+                    <div class="flex flex-wrap gap-1">
+                        ${team.map(m => `<span class="inline-block px-2 py-1 bg-gray-50 rounded text-xs">${m.id} [${m.profession}]</span>`).join('') || '<span class="text-gray-400">无</span>'}
+                    </div>
+                </div>
+            `).join('');
+            
+            subTeamDiv.innerHTML = data.subTeam.map((team, idx) => `
+                <div class="bg-white rounded p-2">
+                    <div class="font-bold mb-1">小队${idx + 1}</div>
+                    <div class="mb-1 flex flex-wrap gap-1">
+                        ${data.subTeamTags[idx].map(tag => `<span class="inline-block px-2 py-0.5 rounded-full text-white text-xs" style="background: ${tag.color}">${tag.name}</span>`).join('') || ''}
+                    </div>
+                    <div class="flex flex-wrap gap-1">
+                        ${team.map(m => `<span class="inline-block px-2 py-1 bg-gray-50 rounded text-xs">${m.id} [${m.profession}]</span>`).join('') || '<span class="text-gray-400">无</span>'}
+                    </div>
+                </div>
+            `).join('');
+            
+            battleResultSelect.innerHTML = data.battleResults.map(r => `<option value="${r}">${r}</option>`).join('');
+            
+            if (data.battleDate) document.getElementById('summary-date').value = data.battleDate;
+            if (data.battleType) document.getElementById('battle-type').value = data.battleType;
+            if (data.opponentName) document.getElementById('opponent-name').value = data.opponentName;
+            if (data.battleStrategy) document.getElementById('battle-strategy').value = data.battleStrategy;
+            if (data.summaryText) document.getElementById('summary-text').value = data.summaryText;
+            
+            updateMvpDisplay();
+            updateSummaryTitle();
+            
+            autoResizeTextarea(document.getElementById('battle-strategy'));
+            autoResizeTextarea(document.getElementById('summary-text'));
+        }
+
+        function updateSummaryTitle() {
+            const titleEl = document.getElementById('summary-title');
+            const date = document.getElementById('summary-date').value;
+            const battleType = document.getElementById('battle-type').value;
+            const opponentName = document.getElementById('opponent-name').value.trim();
+            
+            let titleParts = [];
+            
+            if (date) {
+                const [year, month, day] = date.split('-');
+                titleParts.push(`${year}年${month}月${day}日`);
+            }
+            
+            if (opponentName) {
+                titleParts.push(`与${opponentName}`);
+            }
+            
+            titleParts.push(`${battleType}总结`);
+            
+            titleEl.textContent = titleParts.join('');
+        }
+        
+        function autoResizeTextarea(textarea) {
+            textarea.style.height = 'auto';
+            textarea.style.height = Math.max(textarea.scrollHeight, parseInt(textarea.style.minHeight) || 100) + 'px';
+        }
+
+        function updateMvpDisplay() {
+            const mvpList = document.getElementById('mvp-list');
+            
+            const mvpTypes = [
+                { key: 'damage', label: '伤害MVP', listId: 'mvp-damage-list' },
+                { key: 'kill', label: '击杀MVP', listId: 'mvp-kill-list' },
+                { key: 'tower', label: '拆塔MVP', listId: 'mvp-tower-list' },
+                { key: 'jungle', label: '打野MVP', listId: 'mvp-jungle-list' },
+                { key: 'heal', label: '治疗MVP', listId: 'mvp-heal-list' },
+                { key: 'tank', label: '承伤MVP', listId: 'mvp-tank-list' }
+            ];
+            
+            mvpList.innerHTML = mvpTypes.map(t => {
+                const member = data.members.find(m => m.id === data.mvps[t.key]);
+                const profession = member ? data.professions.find(p => p.name === member.profession) : null;
+                const color = profession ? profession.color : '#999';
+                const displayValue = data.mvps[t.key] || '';
+                
+                return `
+                    <div class="relative" style="min-width: 220px;">
+                        <div class="flex items-center gap-2 px-3 bg-white rounded border overflow-hidden" style="min-height: 44px; height: 44px;">
+                            <span class="text-yellow-700 font-medium text-sm whitespace-nowrap flex-shrink-0">${t.label}:</span>
+                            ${member ? `
+                                <span class="w-7 h-7 flex items-center justify-center text-white text-sm flex-shrink-0 rounded" style="background: ${color};">${member.profession.charAt(0)}</span>
+                                <span style="color: ${color};" class="font-medium text-sm truncate flex-1 min-w-0 overflow-hidden">${displayValue}</span>
+                                <button onclick="clearMvp('${t.key}')" class="text-gray-400 hover:text-red-500 text-base flex-shrink-0">×</button>
+                            ` : `
+                                <input type="text" id="mvp-${t.key}" placeholder="点击输入名字"
+                                    oninput="handleAutocomplete(this, '${t.listId}')"
+                                    onfocus="handleAutocomplete(this, '${t.listId}')"
+                                    class="flex-1 px-2 border rounded text-sm"
+                                    style="height: 36px;">
+                                <div id="${t.listId}" class="autocomplete-dropdown hidden"></div>
+                            `}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        function handleAutocomplete(input, listId) {
+            const value = input.value.toLowerCase();
+            const list = document.getElementById(listId);
+            
+            if (!value) {
+                list.classList.add('hidden');
+                return;
+            }
+            
+            const matches = data.members.filter(m => m.id.toLowerCase().includes(value));
+            
+            if (matches.length === 0) {
+                list.classList.add('hidden');
+                return;
+            }
+            
+            list.innerHTML = matches.map(m => {
+                const profession = data.professions.find(p => p.name === m.profession);
+                const color = profession ? profession.color : '#666';
+                return `
+                    <div class="autocomplete-item flex items-center gap-2" onclick="selectMvp('${input.id}', '${m.id}')">
+                        <span class="w-6 h-6 rounded-full flex items-center justify-center text-white text-xs" style="background: ${color}">${m.profession.charAt(0)}</span>
+                        <span>${m.id}</span>
+                        <span class="text-gray-400 text-xs">${m.profession}</span>
+                    </div>
+                `;
+            }).join('');
+            
+            list.classList.remove('hidden');
+        }
+
+        function selectMvp(inputId, memberId) {
+            const mvpKey = inputId.replace('mvp-', '');
+            data.mvps[mvpKey] = memberId;
+            saveData();
+            
+            document.querySelectorAll('.autocomplete-dropdown').forEach(d => d.classList.add('hidden'));
+            updateMvpDisplay();
+        }
+        
+        function clearMvp(key) {
+            data.mvps[key] = '';
+            saveData();
+            updateMvpDisplay();
+        }
+
+        function updateRatingDisplay() {
+            document.getElementById('rating-display').textContent = document.getElementById('summary-rating').value + '分';
+        }
+
+        function getExportFileName() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            return `${year}年${month}月${day}日百业战总结`;
+        }
+
+        function saveSummaryData() {
+            const mvpInputs = ['mvp-damage', 'mvp-kill', 'mvp-tower', 'mvp-jungle', 'mvp-heal', 'mvp-tank'];
+            mvpInputs.forEach(id => {
+                const input = document.getElementById(id);
+                if (input && input.value !== undefined) {
+                    const key = id.replace('mvp-', '');
+                    data.mvps[key] = input.value;
+                }
+            });
+            
+            data.battleDate = document.getElementById('summary-date').value;
+            data.battleType = document.getElementById('battle-type').value;
+            data.opponentName = document.getElementById('opponent-name').value;
+            data.battleStrategy = document.getElementById('battle-strategy').value;
+            data.summaryText = document.getElementById('summary-text').value;
+            saveData();
+        }
+
+        function generateSummaryHTML() {
+            saveSummaryData();
+            updateSummaryTitle();
+            
+            const title = document.getElementById('summary-title').textContent || '百业战总结';
+            const battleDate = document.getElementById('summary-date').value || '';
+            const battleType = document.getElementById('battle-type').value || '正式赛';
+            const battleResult = document.getElementById('summary-battle-result').value || '';
+            const opponentName = document.getElementById('opponent-name').value || '';
+            const battleStrategy = document.getElementById('battle-strategy').value || '';
+            const summaryText = document.getElementById('summary-text').value || '';
+            const rating = document.getElementById('summary-rating').value || '5';
+            
+            let html = '';
+            
+            html += `
+                <div style="background: white; padding: 40px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+                    <h1 style="font-size: 28px; font-weight: bold; text-align: center; margin-bottom: 30px; color: #1f2937;">${title}</h1>
+                    
+                    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 24px;">
+                        <div style="background: #f3f4f6; padding: 12px 16px; border-radius: 8px;">
+                            <div style="font-size: 14px; color: #6b7280; margin-bottom: 4px;">对战日期</div>
+                            <div style="font-weight: 500;">${battleDate || '-'}</div>
+                        </div>
+                        <div style="background: #f3f4f6; padding: 12px 16px; border-radius: 8px;">
+                            <div style="font-size: 14px; color: #6b7280; margin-bottom: 4px;">战斗类型</div>
+                            <div style="font-weight: 500;">${battleType}</div>
+                        </div>
+                        <div style="background: #f3f4f6; padding: 12px 16px; border-radius: 8px;">
+                            <div style="font-size: 14px; color: #6b7280; margin-bottom: 4px;">对战百业</div>
+                            <div style="font-weight: 500;">${opponentName || '-'}</div>
+                        </div>
+                        <div style="background: #f3f4f6; padding: 12px 16px; border-radius: 8px;">
+                            <div style="font-size: 14px; color: #6b7280; margin-bottom: 4px;">战斗结果</div>
+                            <div style="font-weight: 500;">${battleResult || '-'}</div>
+                        </div>
+                    </div>
+                    
+                    <div style="background: #f3f4f6; padding: 16px; border-radius: 8px; margin-bottom: 24px;">
+                        <div style="font-size: 14px; color: #6b7280; margin-bottom: 8px;">战斗评分</div>
+                        <div style="font-size: 24px; font-weight: bold; color: #f59e0b;">${rating}/10 分</div>
+                    </div>
+                    
+                    <div style="margin-bottom: 24px;">
+                        <div style="font-weight: 600; margin-bottom: 12px; color: #374151;">主队</div>
+                        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;">
+            `;
+            
+            data.mainTeam.forEach((team, idx) => {
+                const tags = data.mainTeamTags[idx] || [];
+                html += `
+                    <div style="background: #eff6ff; border: 1px solid #93c5fd; border-radius: 8px; padding: 12px;">
+                        <div style="font-weight: bold; margin-bottom: 8px;">小队${idx + 1} (${team.length}/5)</div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px;">
+                `;
+                tags.forEach(tag => {
+                    html += `<span style="background: ${tag.color}; color: white; padding: 2px 8px; border-radius: 999px; font-size: 12px;">${tag.name}</span>`;
+                });
+                html += `
+                        </div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                `;
+                if (team.length === 0) {
+                    html += `<span style="color: #9ca3af; font-size: 12px;">无</span>`;
+                } else {
+                    team.forEach(m => {
+                        const prof = data.professions.find(p => p.name === m.profession);
+                        const color = prof ? prof.color : '#666';
+                        html += `<span style="background: #f9fafb; color: ${color}; padding: 4px 8px; border-radius: 4px; font-size: 12px;">${m.id} [${m.profession}]</span>`;
+                    });
+                }
+                html += `
+                        </div>
+                    </div>
+                `;
+            });
+            
+            html += `
+                        </div>
+                    </div>
+                    
+                    <div style="margin-bottom: 24px;">
+                        <div style="font-weight: 600; margin-bottom: 12px; color: #374151;">副队</div>
+                        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;">
+            `;
+            
+            data.subTeam.forEach((team, idx) => {
+                const tags = data.subTeamTags[idx] || [];
+                html += `
+                    <div style="background: #fff7ed; border: 1px solid #fdba74; border-radius: 8px; padding: 12px;">
+                        <div style="font-weight: bold; margin-bottom: 8px;">小队${idx + 1} (${team.length}/5)</div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px;">
+                `;
+                tags.forEach(tag => {
+                    html += `<span style="background: ${tag.color}; color: white; padding: 2px 8px; border-radius: 999px; font-size: 12px;">${tag.name}</span>`;
+                });
+                html += `
+                        </div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                `;
+                if (team.length === 0) {
+                    html += `<span style="color: #9ca3af; font-size: 12px;">无</span>`;
+                } else {
+                    team.forEach(m => {
+                        const prof = data.professions.find(p => p.name === m.profession);
+                        const color = prof ? prof.color : '#666';
+                        html += `<span style="background: #f9fafb; color: ${color}; padding: 4px 8px; border-radius: 4px; font-size: 12px;">${m.id} [${m.profession}]</span>`;
+                    });
+                }
+                html += `
+                        </div>
+                    </div>
+                `;
+            });
+            
+            html += `
+                        </div>
+                    </div>
+                    
+                    <div style="margin-bottom: 24px;">
+                        <div style="font-weight: 600; margin-bottom: 12px; color: #374151;">MVP 评选</div>
+            `;
+            
+            const mvpTypes = [
+                { key: 'damage', label: '伤害MVP' },
+                { key: 'kill', label: '击杀MVP' },
+                { key: 'tower', label: '拆塔MVP' },
+                { key: 'jungle', label: '打野MVP' },
+                { key: 'heal', label: '治疗MVP' },
+                { key: 'tank', label: '承伤MVP' }
+            ];
+            
+            html += `<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;">`;
+            
+            mvpTypes.forEach(type => {
+                const mvpValue = data.mvps[type.key] || '';
+                html += `
+                    <div style="background: #f9fafb; padding: 12px; border-radius: 8px; border: 1px solid #e5e7eb;">
+                        <div style="font-size: 12px; color: #6b7280; margin-bottom: 4px;">${type.label}</div>
+                        <div style="font-weight: 500;">${mvpValue || '-'}</div>
+                    </div>
+                `;
+            });
+            
+            html += `</div></div>`;
+            
+            if (battleStrategy) {
+                html += `
+                    <div style="margin-bottom: 24px;">
+                        <div style="font-weight: 600; margin-bottom: 8px; color: #374151;">战术布置</div>
+                        <div style="background: #f9fafb; padding: 12px 16px; border-radius: 8px; border: 1px solid #e5e7eb; line-height: 1.6;">${battleStrategy}</div>
+                    </div>
+                `;
+            }
+            
+            if (summaryText) {
+                html += `
+                    <div>
+                        <div style="font-weight: 600; margin-bottom: 8px; color: #374151;">战斗总结</div>
+                        <div style="background: #f9fafb; padding: 12px 16px; border-radius: 8px; border: 1px solid #e5e7eb; line-height: 1.6;">${summaryText}</div>
+                    </div>
+                `;
+            }
+            
+            html += `</div>`;
+            
+            return html;
+        }
+
+        async function copySummaryToClipboard() {
+            try {
+                const tempContainer = document.createElement('div');
+                tempContainer.style.position = 'absolute';
+                tempContainer.style.top = '-9999px';
+                tempContainer.style.left = '-9999px';
+                tempContainer.style.width = '900px';
+                tempContainer.innerHTML = generateSummaryHTML();
+                document.body.appendChild(tempContainer);
+                
+                await new Promise(r => setTimeout(r, 200));
+                
+                const canvas = await html2canvas(tempContainer, { 
+                    scale: 1.5,
+                    useCORS: false,
+                    backgroundColor: '#ffffff',
+                    logging: false,
+                    allowTaint: true,
+                    imageTimeout: 10000,
+                    removeContainer: true
+                });
+                
+                document.body.removeChild(tempContainer);
+                
+                canvas.toBlob(async function(blob) {
+                    try {
+                        await navigator.clipboard.write([
+                            new ClipboardItem({ 'image/png': blob })
+                        ]);
+                        alert('已复制到剪贴板！');
+                    } catch (clipboardErr) {
+                        console.error('剪贴板写入失败:', clipboardErr);
+                        showScreenshotModal(canvas.toDataURL('image/png'), '自动复制失败，请右键图片 → 复制图片');
+                    }
+                }, 'image/png');
+                
+            } catch (err) {
+                console.error('复制失败:', err);
+                alert('复制失败，请重试');
+            }
+        }
+
+        async function exportAsPNG() {
+            try {
+                const tempContainer = document.createElement('div');
+                tempContainer.style.position = 'absolute';
+                tempContainer.style.top = '-9999px';
+                tempContainer.style.left = '-9999px';
+                tempContainer.style.width = '900px';
+                tempContainer.innerHTML = generateSummaryHTML();
+                document.body.appendChild(tempContainer);
+                
+                await new Promise(r => setTimeout(r, 200));
+                
+                const canvas = await html2canvas(tempContainer, { 
+                    scale: 1.5,
+                    useCORS: false,
+                    backgroundColor: '#ffffff',
+                    logging: false,
+                    allowTaint: true,
+                    imageTimeout: 10000,
+                    removeContainer: true
+                });
+                
+                document.body.removeChild(tempContainer);
+                
+                const link = document.createElement('a');
+                link.download = getExportFileName() + '.png';
+                link.href = canvas.toDataURL('image/png');
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            } catch (err) {
+                console.error('导出失败:', err);
+                alert('导出失败，请重试');
+            }
+        }
+
+        async function exportAsPDF() {
+            try {
+                const tempContainer = document.createElement('div');
+                tempContainer.style.position = 'absolute';
+                tempContainer.style.top = '-9999px';
+                tempContainer.style.left = '-9999px';
+                tempContainer.style.width = '900px';
+                tempContainer.innerHTML = generateSummaryHTML();
+                document.body.appendChild(tempContainer);
+                
+                await new Promise(r => setTimeout(r, 200));
+                
+                const canvas = await html2canvas(tempContainer, { 
+                    scale: 1.5,
+                    useCORS: false,
+                    backgroundColor: '#ffffff',
+                    logging: false,
+                    allowTaint: true,
+                    imageTimeout: 10000,
+                    removeContainer: true
+                });
+                
+                document.body.removeChild(tempContainer);
+                
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF({
+                    orientation: 'portrait',
+                    unit: 'mm',
+                    format: 'a4'
+                });
+                
+                const imgWidth = 210;
+                const imgHeight = (canvas.height * imgWidth) / canvas.width;
+                let heightLeft = imgHeight;
+                let position = 0;
+                
+                pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, position, imgWidth, imgHeight);
+                heightLeft -= 297;
+                
+                while (heightLeft >= 0) {
+                    position = heightLeft - imgHeight;
+                    pdf.addPage();
+                    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, position, imgWidth, imgHeight);
+                    heightLeft -= 297;
+                }
+                
+                pdf.save(getExportFileName() + '.pdf');
+            } catch (err) {
+                console.error('导出失败:', err);
+                alert('导出失败，请重试');
+            }
+        }
+
+        function exportAllData() {
+            const exportData = {
+                version: 1,
+                exportTime: new Date().toISOString(),
+                professions: data.professions,
+                battleResults: data.battleResults,
+                members: data.members,
+                mainTeam: data.mainTeam,
+                subTeam: data.subTeam,
+                teamTags: data.teamTags,
+                mainTeamTags: data.mainTeamTags,
+                subTeamTags: data.subTeamTags,
+                mvps: data.mvps,
+                battleDate: data.battleDate,
+                battleType: data.battleType,
+                opponentName: data.opponentName,
+                battleStrategy: data.battleStrategy,
+                summaryText: data.summaryText
+            };
+            
+            const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.download = '百业备战配置_' + getExportFileName() + '.json';
+            link.href = url;
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function importAllData(input) {
+            const file = input.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    
+                    if (!confirm('导入数据将覆盖当前所有配置，确定要继续吗？')) {
+                        input.value = '';
+                        return;
+                    }
+                    
+                    if (imported.professions) data.professions = imported.professions;
+                    if (imported.battleResults) data.battleResults = imported.battleResults;
+                    if (imported.members) data.members = imported.members;
+                    if (imported.mainTeam) data.mainTeam = imported.mainTeam;
+                    if (imported.subTeam) data.subTeam = imported.subTeam;
+                    if (imported.teamTags) data.teamTags = imported.teamTags;
+                    if (imported.mainTeamTags) data.mainTeamTags = imported.mainTeamTags;
+                    if (imported.subTeamTags) data.subTeamTags = imported.subTeamTags;
+                    if (imported.mvps) data.mvps = imported.mvps;
+                    if (imported.battleDate !== undefined) data.battleDate = imported.battleDate;
+                    if (imported.battleType !== undefined) data.battleType = imported.battleType;
+                    if (imported.opponentName !== undefined) data.opponentName = imported.opponentName;
+                    if (imported.battleStrategy !== undefined) data.battleStrategy = imported.battleStrategy;
+                    if (imported.summaryText !== undefined) data.summaryText = imported.summaryText;
+                    data.selectedMemberIds = new Set();
+                    
+                    saveData();
+                    renderTeamStructure();
+                    renderMemberPool();
+                    renderConfig();
+                    renderMembersTable();
+                    renderSummary();
+                    
+                    input.value = '';
+                    alert('数据导入成功！');
+                } catch (err) {
+                    alert('导入失败：文件格式错误');
+                    input.value = '';
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function resetAllData() {
+            if (!confirm('确定要重置所有数据吗？这将清除所有自定义配置，恢复到默认设置！')) {
+                return;
+            }
+            
+            localStorage.removeItem('battlePrepData');
+            resetToDefaultData();
+            
+            renderTeamStructure();
+            renderMemberPool();
+            renderConfig();
+            renderMembersTable();
+            renderSummary();
+            
+            alert('所有数据已重置为默认值！');
+        }
+
+        init();
+    </script>
+</body>
+</html>
